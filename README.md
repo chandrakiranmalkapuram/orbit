@@ -38,7 +38,15 @@ It’s as easy as **1, 2, 3**:
 - **Combine photos into one PDF**: Select multiple pictures (in any order) and combine them into a single, beautiful multi-page PDF document.
 - **Turn PDFs into images**: Convert your PDF pages into sharp JPG or PNG images.
 - **Extract text**: Pull out readable text from your documents into a clean text file.
-- **Split pages**: Separate a multi-page PDF into individual single-page documents.
+- **Split pages**: Separate a multi-page PDF into single pages, chosen ranges (like `1-3, 4-6`), or chunks of N pages.
+- **Organize**: Remove pages, keep only the pages you want, or put pages in a new order.
+- **Compress**: Make PDFs smaller (Extreme, Recommended, or Less compression).
+- **Edit**: Rotate pages, add page numbers, stamp a watermark, or trim the margins.
+- **Protect & Unlock**: Add a password (strong AES-256 lock) or remove one you know.
+- **Repair**: Rebuild a damaged PDF so it opens again.
+- **Pull out pictures**: Save every image inside a PDF to a folder.
+- **Compare**: Drop two PDFs to see which lines of text changed, page by page.
+- **Office to PDF**: Turn Word, Excel, and PowerPoint files into PDFs (shows up when LibreOffice is installed).
 
 ### 📦 Zip Archives
 - **Safe Unzip**: Extract zip files with one click.

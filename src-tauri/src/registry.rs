@@ -1,6 +1,124 @@
+use crate::engines::pdf_tools::libreoffice_path;
 use crate::models::{
-    ActionCategory, ActionDefinition, ActionParameterType, FileKind, FileMetadata,
+    ActionCategory, ActionDefinition, ActionParameterType, ChoiceOption, FileKind, FileMetadata,
 };
+
+/// Compact constructor for the PDF tool definitions below.
+fn pdf_tool(
+    id: &str,
+    label: &str,
+    detail: &str,
+    symbol: &str,
+    category: ActionCategory,
+    output_format: Option<&str>,
+    naming: &str,
+    parameter: Option<ActionParameterType>,
+    is_primary: bool,
+    limitations: Option<&str>,
+) -> ActionDefinition {
+    ActionDefinition {
+        id: id.into(),
+        label: label.into(),
+        detail: detail.into(),
+        symbol: symbol.into(),
+        category,
+        engine: "lopdf".into(),
+        input_formats: vec!["pdf".into()],
+        output_format: output_format.map(Into::into),
+        available: true,
+        limitations: limitations.map(Into::into),
+        supports_batch: true,
+        supports_progress: false,
+        output_naming_rule: naming.into(),
+        parameter,
+        is_primary,
+    }
+}
+
+fn text_param(label: &str, placeholder: &str, default: &str, secret: bool) -> Option<ActionParameterType> {
+    Some(ActionParameterType::Text {
+        label: label.into(),
+        placeholder: placeholder.into(),
+        default: default.into(),
+        secret,
+    })
+}
+
+fn choice_param(label: &str, options: &[(&str, &str)], default: &str) -> Option<ActionParameterType> {
+    Some(ActionParameterType::Choice {
+        label: label.into(),
+        options: options.iter().map(|(v, l)| ChoiceOption::new(v, l)).collect(),
+        default: default.into(),
+    })
+}
+
+/// Tools that work on each PDF independently, so they apply to one file or a batch.
+fn pdf_batch_tools() -> Vec<ActionDefinition> {
+    use ActionCategory::*;
+    vec![
+        pdf_tool("pdf-compress", "Compress", "Shrink PDF size by re-encoding photos and packing data", "⇣", Optimize,
+            Some("pdf"), "stem-compressed.pdf",
+            choice_param("Compression", &[("extreme", "Extreme"), ("recommended", "Recommended"), ("low", "Less")], "recommended"),
+            true, Some("Photos stored as JPEG are re-encoded; vector text and line art are already compact")),
+        pdf_tool("pdf-repair", "Repair", "Rebuild a damaged PDF's structure", "✚", Optimize,
+            Some("pdf"), "stem-repaired.pdf", None, false,
+            Some("Recovers files with broken cross-reference tables; badly truncated files may not load")),
+        pdf_tool("pdf-rotate", "Rotate", "Rotate every page", "↻", Edit,
+            Some("pdf"), "stem-rotated.pdf",
+            choice_param("Rotate", &[("90", "90° right"), ("180", "180°"), ("270", "90° left")], "90"),
+            false, None),
+        pdf_tool("pdf-page-numbers", "Page Numbers", "Stamp page numbers on every page", "#", Edit,
+            Some("pdf"), "stem-numbered.pdf",
+            choice_param("Position", &[
+                ("bottom-center", "Bottom ·"), ("bottom-right", "Bottom ›"), ("bottom-left", "‹ Bottom"),
+                ("top-center", "Top ·"), ("top-right", "Top ›"), ("top-left", "‹ Top"),
+            ], "bottom-center"),
+            false, None),
+        pdf_tool("pdf-watermark", "Watermark", "Stamp diagonal text across every page", "⧉", Edit,
+            Some("pdf"), "stem-watermarked.pdf",
+            text_param("Watermark text", "CONFIDENTIAL", "CONFIDENTIAL", false),
+            false, Some("Latin characters only")),
+        pdf_tool("pdf-crop", "Crop Margins", "Trim the same margin from every page edge", "⌗", Edit,
+            Some("pdf"), "stem-cropped.pdf",
+            choice_param("Trim each edge", &[("5", "5%"), ("10", "10%"), ("15", "15%"), ("20", "20%")], "10"),
+            false, None),
+        pdf_tool("pdf-protect", "Protect", "Lock with a password (AES-256)", "🔒", Security,
+            Some("pdf"), "stem-protected.pdf",
+            text_param("Password", "Choose a password", "", true),
+            false, None),
+        pdf_tool("pdf-unlock", "Unlock", "Remove the password from a PDF", "🔓", Security,
+            Some("pdf"), "stem-unlocked.pdf",
+            text_param("Current password", "Leave empty if it opens without one", "", true),
+            false, Some("You need the password; Orbit does not crack PDFs")),
+    ]
+}
+
+/// Tools that need a single PDF (page choices depend on that file).
+fn pdf_single_tools() -> Vec<ActionDefinition> {
+    use ActionCategory::*;
+    vec![
+        pdf_tool("pdf-remove-pages", "Remove Pages", "Delete the pages you list", "✂", Organize,
+            Some("pdf"), "stem-edited.pdf",
+            text_param("Pages to remove", "e.g. 2, 5-7", "", false), false, None),
+        pdf_tool("pdf-extract-pages", "Extract Pages", "Keep only the pages you list, in that order", "⇱", Organize,
+            Some("pdf"), "stem-extract.pdf",
+            text_param("Pages to keep", "e.g. 1-3, 8", "", false), false, None),
+        pdf_tool("pdf-reorder", "Reorder", "Put pages in a new order", "⇅", Organize,
+            Some("pdf"), "stem-reordered.pdf",
+            text_param("New page order", "e.g. 3, 1, 2  or  reverse", "reverse", false), false,
+            Some("Pages you leave out are kept at the end in their original order")),
+        pdf_tool("pdf-split-ranges", "Split by Range", "One PDF per range you list", "⎘", Organize,
+            Some("pdf"), "stem_pages_A-B.pdf",
+            text_param("Ranges", "e.g. 1-3, 4-6, 7-", "", false), false, None),
+        pdf_tool("pdf-split-every", "Split Every N", "Cut into files of N pages each", "☰", Organize,
+            Some("pdf"), "stem_pages_A-B.pdf",
+            choice_param("Pages per file", &[("2", "2"), ("3", "3"), ("5", "5"), ("10", "10"), ("20", "20")], "2"),
+            false, None),
+        pdf_tool("pdf-extract-images", "Extract Images", "Save the pictures inside the PDF", "▣", Format,
+            None, "stem_images/", None, false,
+            Some("Unusual image encodings (CMYK raw, 1-bit scans) are skipped")),
+    ]
+}
 
 pub struct CapabilityRegistry;
 
@@ -443,6 +561,32 @@ impl CapabilityRegistry {
                     parameter: None,
                     is_primary: true,
                 });
+
+                actions.extend(pdf_batch_tools());
+                actions.extend(pdf_single_tools());
+            }
+
+            FileKind::Document | FileKind::Spreadsheet | FileKind::Presentation
+                if libreoffice_path().is_some() =>
+            {
+                actions.push(ActionDefinition {
+                    id: "office-to-pdf".into(),
+                    label: "Convert to PDF".into(),
+                    detail: "Convert this document to PDF with LibreOffice".into(),
+                    symbol: "▤".into(),
+                    category: ActionCategory::Format,
+                    engine: "libreoffice".into(),
+                    input_formats: vec!["doc".into(), "docx".into(), "odt".into(), "rtf".into(), "txt".into(),
+                        "xls".into(), "xlsx".into(), "ods".into(), "csv".into(), "ppt".into(), "pptx".into(), "odp".into()],
+                    output_format: Some("pdf".into()),
+                    available: true,
+                    limitations: Some("Requires LibreOffice; layout follows LibreOffice's rendering".into()),
+                    supports_batch: true,
+                    supports_progress: false,
+                    output_naming_rule: "stem.pdf".into(),
+                    parameter: None,
+                    is_primary: true,
+                });
             }
 
             _ => {}
@@ -592,6 +736,42 @@ impl CapabilityRegistry {
             }
         }
 
+        if all_pdfs {
+            if files.len() == 2 {
+                actions.push(pdf_tool("pdf-compare", "Compare", "List text differences between the two PDFs", "⇋",
+                    ActionCategory::Utility, Some("txt"), "A_vs_B_comparison.txt", None, true,
+                    Some("Compares text only, page by page")));
+            }
+            actions.extend(pdf_batch_tools().into_iter().map(|mut a| {
+                a.is_primary = false;
+                a.detail = format!("{} ({} files)", a.detail, files.len());
+                a
+            }));
+        }
+
+        let all_office = files.iter().all(|f| {
+            matches!(f.kind, FileKind::Document | FileKind::Spreadsheet | FileKind::Presentation)
+        });
+        if all_office && libreoffice_path().is_some() {
+            actions.push(ActionDefinition {
+                id: "office-to-pdf".into(),
+                label: "Convert to PDF".into(),
+                detail: format!("Convert {} documents to PDF with LibreOffice", files.len()),
+                symbol: "▤".into(),
+                category: ActionCategory::Format,
+                engine: "libreoffice".into(),
+                input_formats: vec!["*".into()],
+                output_format: Some("pdf".into()),
+                available: true,
+                limitations: Some("Requires LibreOffice".into()),
+                supports_batch: true,
+                supports_progress: false,
+                output_naming_rule: "stem.pdf".into(),
+                parameter: None,
+                is_primary: true,
+            });
+        }
+
         // Common multi-file utilities
         actions.push(ActionDefinition {
             id: "reveal-finder".into(),
@@ -728,6 +908,12 @@ mod tests {
         assert!(ids.contains(&"pdf-extract-text"));
         assert!(ids.contains(&"pdf-split-pages"));
         assert!(ids.contains(&"pdf-info"));
+        for id in ["pdf-compress", "pdf-repair", "pdf-rotate", "pdf-page-numbers", "pdf-watermark",
+                   "pdf-crop", "pdf-protect", "pdf-unlock", "pdf-remove-pages", "pdf-extract-pages",
+                   "pdf-reorder", "pdf-split-ranges", "pdf-split-every", "pdf-extract-images"] {
+            assert!(ids.contains(&id), "missing {id}");
+        }
+        assert!(!ids.contains(&"pdf-compare"));
         assert!(ids.contains(&"reveal-finder"));
         assert!(ids.contains(&"copy-path"));
     }
@@ -742,6 +928,15 @@ mod tests {
         assert!(ids.contains(&"combine-pdf"));
         let combine_action = actions.iter().find(|a| a.id == "combine-pdf").unwrap();
         assert_eq!(combine_action.label, "Merge into one PDF");
+        assert!(ids.contains(&"pdf-compare"));
+        assert!(ids.contains(&"pdf-compress"));
+        assert!(!ids.contains(&"pdf-remove-pages"));
+
+        let pdf3 = create_test_metadata(FileKind::Pdf, "application/pdf", "pdf");
+        let p1 = create_test_metadata(FileKind::Pdf, "application/pdf", "pdf");
+        let p2 = create_test_metadata(FileKind::Pdf, "application/pdf", "pdf");
+        let three = CapabilityRegistry::get_multi_selection_actions(&[p1, p2, pdf3]);
+        assert!(!three.iter().any(|a| a.id == "pdf-compare"));
     }
 }
 

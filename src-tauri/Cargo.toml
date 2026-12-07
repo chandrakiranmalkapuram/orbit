@@ -21,3 +21,4 @@ image = { version = "0.25.8", default-features = false, features = ["jpeg", "png
 zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
 flate2 = "1.0"
 lopdf = "0.46.0"
+getrandom = "0.3"

@@ -78,6 +78,8 @@ export default function App() {
   const [selectedParamAction, setSelectedParamAction] = useState<ActionDefinition | null>(null);
   const [qualityParam, setQualityParam] = useState(75);
   const [scaleParam, setScaleParam] = useState(50);
+  const [textParam, setTextParam] = useState('');
+  const [choiceParam, setChoiceParam] = useState('');
   const [showAllDrawer, setShowAllDrawer] = useState(false);
   const [zipContents, setZipContents] = useState<string[] | null>(null);
 
@@ -159,6 +161,10 @@ export default function App() {
         setQualityParam(action.parameter.default);
       } else if (action.parameter.type === 'scale') {
         setScaleParam(action.parameter.default);
+      } else if (action.parameter.type === 'text') {
+        setTextParam(action.parameter.default);
+      } else if (action.parameter.type === 'choice') {
+        setChoiceParam(action.parameter.default);
       }
       setSelectedParamAction(action);
       return;
@@ -213,6 +219,8 @@ export default function App() {
         scalePercent:
           params?.scalePercent ??
           (action.parameter?.type === 'scale' ? scaleParam : undefined),
+        textValue: action.parameter?.type === 'text' ? textParam : undefined,
+        choiceValue: action.parameter?.type === 'choice' ? choiceParam : undefined,
       };
 
       const response = await invoke<OperationResult>('execute_action', { req });
@@ -486,6 +494,50 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+              )}
+
+              {selectedParamAction.parameter?.type === 'text' && (
+                <div className="popover-text-row">
+                  <label className="popover-param-label" htmlFor="orbit-text-param">
+                    {selectedParamAction.parameter.label}
+                  </label>
+                  <input
+                    id="orbit-text-param"
+                    className="param-text-input"
+                    type={selectedParamAction.parameter.secret ? 'password' : 'text'}
+                    placeholder={selectedParamAction.parameter.placeholder}
+                    value={textParam}
+                    autoFocus
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => setTextParam(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void runAction(selectedParamAction);
+                      if (e.key === 'Escape') setSelectedParamAction(null);
+                    }}
+                  />
+                </div>
+              )}
+
+              {selectedParamAction.parameter?.type === 'choice' && (
+                <>
+                  <span className="popover-param-label">{selectedParamAction.parameter.label}</span>
+                  <div className="chips-row">
+                    {selectedParamAction.parameter.options.map((o) => (
+                      <button
+                        key={o.value}
+                        className={`param-chip ${choiceParam === o.value ? 'selected' : ''}`}
+                        onClick={() => setChoiceParam(o.value)}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {selectedParamAction.limitations && (
+                <span className="popover-note">{selectedParamAction.limitations}</span>
               )}
 
               <button
