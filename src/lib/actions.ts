@@ -6,6 +6,9 @@ export const CATEGORY_LABELS: Record<ActionCategory | 'all', string> = {
   transform: 'Transforms',
   optimize: 'Optimize',
   archive: 'Archive',
+  organize: 'Organize',
+  edit: 'Edit',
+  security: 'Security',
   utility: 'Utilities',
 };
 
@@ -14,5 +17,8 @@ export const CATEGORY_ICONS: Record<ActionCategory, string> = {
   transform: '⤢',
   optimize: '⇣',
   archive: '▣',
+  organize: '☰',
+  edit: '✎',
+  security: '🔒',
   utility: '⌕',
 };

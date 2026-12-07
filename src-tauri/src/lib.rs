@@ -9,6 +9,7 @@ use engines::{
     image_convert,
     image_transform::{self, TransformKind},
     pdf,
+    pdf_tools::{self, CompressLevel, NumberPosition},
 };
 use metadata::{file_name, path_string};
 use models::{ActionExecutionRequest, FileKind, FileMetadata, OperationResult, SelectionMetadata};
@@ -190,6 +191,79 @@ fn execute_action(req: ActionExecutionRequest) -> Result<OperationResult, String
             Ok(OperationResult {
                 output_paths: all_outputs,
                 message: msg,
+                details: None,
+            })
+        }
+
+        "pdf-compress" | "pdf-repair" | "pdf-rotate" | "pdf-page-numbers" | "pdf-watermark"
+        | "pdf-crop" | "pdf-protect" | "pdf-unlock" | "pdf-remove-pages" | "pdf-extract-pages"
+        | "pdf-reorder" | "office-to-pdf" => run_per_file_pdf_tool(&req, &input_paths),
+
+        "pdf-split-ranges" | "pdf-split-every" => {
+            let mut outputs = Vec::new();
+            for p_str in &input_paths {
+                let p = Path::new(p_str);
+                let dir = p.parent().unwrap_or_else(|| Path::new("."));
+                let stem = file_stem(p);
+                let parts = if req.action_id == "pdf-split-ranges" {
+                    pdf_tools::split_by_ranges(p, req.text_value.as_deref().unwrap_or(""), dir, &stem)?
+                } else {
+                    let every = req.choice_value.as_deref().unwrap_or("2").parse().unwrap_or(2);
+                    pdf_tools::split_every(p, every, dir, &stem)?
+                };
+                outputs.extend(parts.iter().map(|x| path_string(x)));
+            }
+            Ok(OperationResult {
+                message: format!("Split into {} PDF file(s).", outputs.len()),
+                output_paths: outputs,
+                details: None,
+            })
+        }
+
+        "pdf-extract-images" => {
+            let stem = file_stem(&first_path);
+            let dir = output::unique_path(
+                &first_path.parent().unwrap_or_else(|| Path::new(".")).join(format!("{stem}_images")),
+            );
+            let (written, skipped) = pdf_tools::extract_images(&first_path, &dir, &stem)?;
+            if written.is_empty() {
+                return Err(if skipped > 0 {
+                    format!("Found {skipped} image(s), but none in a format Orbit can export.")
+                } else {
+                    "This PDF has no embedded images.".into()
+                });
+            }
+            let mut message = format!("Saved {} image(s) to {}.", written.len(), file_name(&dir));
+            if skipped > 0 {
+                message.push_str(&format!(" Skipped {skipped} in unsupported formats."));
+            }
+            Ok(OperationResult {
+                output_paths: written.iter().map(|x| path_string(x)).collect(),
+                message,
+                details: None,
+            })
+        }
+
+        "pdf-compare" => {
+            if input_paths.len() != 2 {
+                return Err("Select exactly two PDFs to compare.".into());
+            }
+            let a = Path::new(&input_paths[0]);
+            let b = Path::new(&input_paths[1]);
+            let dir = a.parent().unwrap_or_else(|| Path::new("."));
+            let target = output::unique_path(
+                &dir.join(format!("{}_vs_{}_comparison.txt", file_stem(a), file_stem(b))),
+            );
+            let writer = AtomicOutput::new(target)?;
+            let changed = pdf_tools::compare(a, b, &writer.temp_path)?;
+            let final_path = writer.finish()?;
+            Ok(OperationResult {
+                output_paths: vec![path_string(&final_path)],
+                message: if changed == 0 {
+                    "No text differences found.".into()
+                } else {
+                    format!("{changed} page(s) differ. Report saved to {}.", file_name(&final_path))
+                },
                 details: None,
             })
         }
@@ -488,6 +562,100 @@ fn execute_action(req: ActionExecutionRequest) -> Result<OperationResult, String
 }
 
 // Retain compatibility with existing commands
+fn file_stem(p: &Path) -> String {
+    p.file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("document")
+        .to_string()
+}
+
+/// Tools that turn each input file into one output file next to it.
+fn run_per_file_pdf_tool(
+    req: &ActionExecutionRequest,
+    input_paths: &[String],
+) -> Result<OperationResult, String> {
+    let text = req.text_value.clone().unwrap_or_default();
+    let choice = req.choice_value.clone().unwrap_or_default();
+    let suffix = match req.action_id.as_str() {
+        "pdf-compress" => "-compressed",
+        "pdf-repair" => "-repaired",
+        "pdf-rotate" => "-rotated",
+        "pdf-page-numbers" => "-numbered",
+        "pdf-watermark" => "-watermarked",
+        "pdf-crop" => "-cropped",
+        "pdf-protect" => "-protected",
+        "pdf-unlock" => "-unlocked",
+        "pdf-remove-pages" => "-edited",
+        "pdf-extract-pages" => "-extract",
+        "pdf-reorder" => "-reordered",
+        _ => "",
+    };
+
+    let mut outputs = Vec::new();
+    let mut saved: (u64, u64) = (0, 0);
+    for p_str in input_paths {
+        let p = Path::new(p_str);
+        let stem = file_stem(p);
+        let target = output::unique_path(&p.with_file_name(format!("{stem}{suffix}.pdf")));
+        let writer = AtomicOutput::new(target)?;
+        let tmp = writer.temp_path.clone();
+        match req.action_id.as_str() {
+            "pdf-compress" => {
+                let (b, a) = pdf_tools::compress(p, CompressLevel::parse(&choice), &tmp)?;
+                saved.0 += b;
+                saved.1 += a;
+            }
+            "pdf-repair" => {
+                pdf_tools::repair(p, &tmp)?;
+            }
+            "pdf-rotate" => pdf_tools::rotate(p, choice.parse().unwrap_or(90), &tmp)?,
+            "pdf-page-numbers" => {
+                pdf_tools::add_page_numbers(p, NumberPosition::parse(&choice), "{n}", &tmp)?
+            }
+            "pdf-watermark" => pdf_tools::add_text_watermark(p, &text, &tmp)?,
+            "pdf-crop" => pdf_tools::crop_margins(p, choice.parse().unwrap_or(10.0), &tmp)?,
+            "pdf-protect" => pdf_tools::protect(p, &text, &tmp)?,
+            "pdf-unlock" => pdf_tools::unlock(p, &text, &tmp)?,
+            "pdf-remove-pages" => {
+                pdf_tools::remove_pages(p, &text, &tmp)?;
+            }
+            "pdf-extract-pages" => {
+                pdf_tools::select_pages(p, &text, &tmp)?;
+            }
+            "pdf-reorder" => pdf_tools::reorder_pages(p, &text, &tmp)?,
+            "office-to-pdf" => pdf_tools::office_to_pdf(p, &tmp)?,
+            other => return Err(format!("Unknown PDF tool '{other}'.")),
+        }
+        outputs.push(writer.finish()?);
+    }
+
+    let names = if outputs.len() == 1 {
+        file_name(&outputs[0])
+    } else {
+        format!("{} files", outputs.len())
+    };
+    let message = match req.action_id.as_str() {
+        "pdf-compress" if saved.1 < saved.0 => {
+            let pct = 100.0 - (saved.1 as f64 * 100.0 / saved.0.max(1) as f64);
+            format!(
+                "Compressed {:.1} MB → {:.1} MB ({pct:.0}% smaller): {names}.",
+                saved.0 as f64 / 1_048_576.0,
+                saved.1 as f64 / 1_048_576.0
+            )
+        }
+        "pdf-compress" => format!("Already well optimized; no further savings. Saved copy: {names}."),
+        "pdf-protect" => format!("Password added: {names}."),
+        "pdf-unlock" => format!("Password removed: {names}."),
+        "office-to-pdf" => format!("Converted to PDF: {names}."),
+        _ => format!("Saved {names}."),
+    };
+    Ok(OperationResult {
+        output_paths: outputs.iter().map(|x| path_string(x)).collect(),
+        message,
+        details: None,
+    })
+}
+
 #[tauri::command]
 fn convert_image(
     path: String,
@@ -512,6 +680,8 @@ fn convert_image(
         target_width: None,
         target_height: None,
         bg_color: None,
+        text_value: None,
+        choice_value: None,
     })
 }
 
@@ -526,6 +696,8 @@ fn extract_zip(path: String) -> Result<OperationResult, String> {
         target_width: None,
         target_height: None,
         bg_color: None,
+        text_value: None,
+        choice_value: None,
     })
 }
 
@@ -677,6 +849,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
 
         let res = execute_action(req).expect("Failed to combine two images into PDF");
@@ -716,6 +890,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
 
         let res = execute_action(req).expect("Failed to combine 3 images");
@@ -747,6 +923,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
         let res = execute_action(req).expect("Failed to convert image to PDF");
         let out_path = PathBuf::from(&res.output_paths[0]);
@@ -777,6 +955,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
 
         let result = execute_action(req);
@@ -826,6 +1006,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
 
         let res1 = execute_action(req.clone()).expect("First combine");
@@ -851,6 +1033,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
         let res = execute_action(req).expect("Failed to convert JPEG to PNG");
         let out_path = PathBuf::from(&res.output_paths[0]);
@@ -872,6 +1056,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
         let res = execute_action(req).expect("Failed to grayscale");
         let out_path = PathBuf::from(&res.output_paths[0]);
@@ -893,6 +1079,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
         let res1 = execute_action(req.clone()).expect("First conversion");
         let res2 = execute_action(req).expect("Second conversion should not overwrite");
@@ -928,6 +1116,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: Some("#ffffff".into()),
+            text_value: None,
+            choice_value: None,
         };
         let res_jpg = execute_action(req_jpg).expect("Convert PNG with alpha to JPEG");
         assert!(Path::new(&res_jpg.output_paths[0]).exists());
@@ -941,6 +1131,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
         let res_webp = execute_action(req_webp).expect("Convert PNG to WebP");
         assert!(Path::new(&res_webp.output_paths[0]).exists());
@@ -961,6 +1153,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
         let result = execute_action(req);
         assert!(result.is_err());
@@ -978,6 +1172,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
         let result = execute_action(req);
         assert!(result.is_err());
@@ -1003,6 +1199,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
         let res = execute_action(req).expect("pdf-to-png execution");
         assert!(!res.output_paths.is_empty());
@@ -1034,6 +1232,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
         let res = execute_action(req).expect("pdf-to-jpeg execution");
         assert!(!res.output_paths.is_empty());
@@ -1051,6 +1251,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
         let res2 = execute_action(req2).expect("to-jpeg with pdf input execution");
         assert!(!res2.output_paths.is_empty());
@@ -1090,6 +1292,8 @@ mod integration_tests {
             target_width: None,
             target_height: None,
             bg_color: None,
+            text_value: None,
+            choice_value: None,
         };
         let res = execute_action(req).expect("combine mixed images and PDF");
         assert_eq!(res.output_paths.len(), 1);

@@ -9,13 +9,28 @@ export type FileKind =
   | 'video'
   | 'unknown';
 
-export type ActionCategory = 'format' | 'transform' | 'optimize' | 'archive' | 'utility';
+export type ActionCategory =
+  | 'format'
+  | 'transform'
+  | 'optimize'
+  | 'archive'
+  | 'organize'
+  | 'edit'
+  | 'security'
+  | 'utility';
+
+export interface ChoiceOption {
+  value: string;
+  label: string;
+}
 
 export type ActionParameterType =
   | { type: 'quality'; min: number; max: number; default: number }
   | { type: 'scale'; presets: number[]; default: number }
   | { type: 'dimensions'; defaultWidth: number; defaultHeight: number }
-  | { type: 'backgroundColor'; default: string };
+  | { type: 'backgroundColor'; default: string }
+  | { type: 'text'; label: string; placeholder: string; default: string; secret: boolean }
+  | { type: 'choice'; label: string; options: ChoiceOption[]; default: string };
 
 export interface ActionDefinition {
   id: string;
@@ -66,6 +81,8 @@ export interface ActionExecutionRequest {
   targetWidth?: number;
   targetHeight?: number;
   bgColor?: string;
+  textValue?: string;
+  choiceValue?: string;
 }
 
 export interface OperationResult {

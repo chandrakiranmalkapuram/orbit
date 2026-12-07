@@ -21,6 +21,9 @@ pub enum ActionCategory {
     Transform,
     Optimize,
     Archive,
+    Organize,
+    Edit,
+    Security,
     Utility,
 }
 
@@ -31,6 +34,23 @@ pub enum ActionParameterType {
     Scale { presets: Vec<u32>, default: u32 },
     Dimensions { default_width: u32, default_height: u32 },
     BackgroundColor { default: String },
+    /// Free-form text input (page ranges, watermark text, passwords).
+    Text { label: String, placeholder: String, default: String, secret: bool },
+    /// Pick one of a fixed set of options.
+    Choice { label: String, options: Vec<ChoiceOption>, default: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChoiceOption {
+    pub value: String,
+    pub label: String,
+}
+
+impl ChoiceOption {
+    pub fn new(value: &str, label: &str) -> Self {
+        Self { value: value.into(), label: label.into() }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -90,6 +110,8 @@ pub struct ActionExecutionRequest {
     pub target_width: Option<u32>,
     pub target_height: Option<u32>,
     pub bg_color: Option<String>,
+    pub text_value: Option<String>,
+    pub choice_value: Option<String>,
 }
 
 impl ActionExecutionRequest {
