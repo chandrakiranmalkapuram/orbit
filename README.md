@@ -19,6 +19,12 @@ ORBIT floats quietly on your screen. Whenever you need to convert an image, merg
 2. Open the downloaded file and drag **ORBIT** into **Applications**.
 3. The first time you open it, macOS will block it because the app isn't signed with an Apple Developer ID. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. You only need to do this once.
 
+> **Still blocked, or macOS says ORBIT "is damaged"?** After moving ORBIT to Applications, open **Terminal** and run:
+> ```bash
+> xattr -cr /Applications/ORBIT.app
+> ```
+> This removes the "downloaded from the internet" flag, and ORBIT will open normally.
+
 ---
 
 ## ✨ How It Works

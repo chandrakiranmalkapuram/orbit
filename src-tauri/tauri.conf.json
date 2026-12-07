@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ORBIT",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "app.orbit.fileutility",
   "build": { "beforeDevCommand": "npm run dev", "devUrl": "http://127.0.0.1:1420", "beforeBuildCommand": "npm run build", "frontendDist": "../dist" },
   "app": {
@@ -36,6 +36,6 @@
     "category": "Utility",
     "shortDescription": "Private offline file utility",
     "longDescription": "Floating offline desktop orb for instant file conversions and safe extractions on macOS.",
-    "macOS": { "minimumSystemVersion": "12.0" }
+    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-" }
   }
 }
