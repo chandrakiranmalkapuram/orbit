@@ -42,6 +42,14 @@ jobs:
       - name: Build macOS application bundle
         run: npm run tauri build
 
+      - name: Give the DMG a stable name
+        # The README links to releases/latest/download/ORBIT-macOS.dmg,
+        # so the asset name must not change between versions.
+        run: |
+          set -euo pipefail
+          dmg=$(ls src-tauri/target/release/bundle/dmg/*.dmg | head -n 1)
+          cp "$dmg" ORBIT-macOS.dmg
+
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -52,7 +60,9 @@ jobs:
 
             1. Download the macOS DMG below.
             2. Open the DMG and move ORBIT to Applications.
-            3. On first launch, macOS may require Control-click → Open because this build is not signed or notarised with an Apple Developer ID.
+            3. On first launch, macOS blocks the app because this build is not signed or notarised with an Apple Developer ID. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+
+            This build runs on Macs with Apple Silicon (M1 or newer).
 
             ORBIT processes files locally. It does not upload your documents.
-          files: src-tauri/target/release/bundle/dmg/*.dmg
+          files: ORBIT-macOS.dmg

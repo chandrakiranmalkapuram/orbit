@@ -5,6 +5,20 @@
 
 ORBIT floats quietly on your screen. Whenever you need to convert an image, merge photos into a clean PDF, or unpack an archive, just drag and drop your files onto the orb. Everything happens instantly on your computer.
 
+<p align="center">
+  <a href="https://github.com/chandrakiranmalkapuram/orbit/releases/latest/download/ORBIT-macOS.dmg"><b>⬇️ Download ORBIT for Mac</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/chandrakiranmalkapuram/orbit/releases">All versions</a>
+</p>
+
+---
+
+## 📥 Install
+
+1. **[Download ORBIT-macOS.dmg](https://github.com/chandrakiranmalkapuram/orbit/releases/latest/download/ORBIT-macOS.dmg)** (for Macs with Apple Silicon, M1 or newer).
+2. Open the downloaded file and drag **ORBIT** into **Applications**.
+3. The first time you open it, macOS will block it because the app isn't signed with an Apple Developer ID. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. You only need to do this once.
+
 ---
 
 ## ✨ How It Works
